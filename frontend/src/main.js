@@ -227,7 +227,8 @@ function fresh() {
 function tick() {
   const now = new Date();
   const f = fresh();
-  pages.forEach((p) => p.tick && p.tick(now, f));
+  const demo = !!(ctx.state && ctx.state.demo);
+  pages.forEach((p) => p.tick && p.tick(now, f, demo));
   const ret = ctx.state ? ctx.state.display.auto_return_minutes : 2;
   if (ret > 0 && current !== 0 && Date.now() - lastTouch > ret * 60 * 1000 && modal.className !== "open") go(0, true);
   if (modal.className === "open" && Date.now() - lastTouch > 3 * 60 * 1000) modal.className = "";

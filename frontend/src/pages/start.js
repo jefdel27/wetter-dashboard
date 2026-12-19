@@ -52,8 +52,8 @@ export default {
       if (w) app.openWarning(w);
     });
   },
-  tick(now, fresh) {
-    this.$(".js-date").textContent = WD[now.getDay()] + " " + now.getDate() + ". " + MON[now.getMonth()] + "  " + hm(now);
+  tick(now, fresh, demo) {
+    this.$(".js-date").textContent = WD[now.getDay()] + " " + now.getDate() + ". " + MON[now.getMonth()] + "  " + hm(now) + (demo ? "  ·  DEMO" : "");
     this.$(".js-status").innerHTML = fresh ? '<span class="dot" role="img" aria-label="Daten aktuell"></span>' : I.staleClock;
   },
   update(ctx) {

@@ -71,6 +71,7 @@ function render() {
   if (STATUS) {
     const d = STATUS.dwd || {};
     h += `<h2>Status</h2><div class="group"><div class="row status"><div>` +
+      (STATUS.demo ? '<div class="bad">Demo-Modus ist AN (DEMO=1): angezeigt werden erfundene Daten.</div>' : "") +
       statusLine("Home Assistant", STATUS.homeassistant) + statusLine("Bright Sky", STATUS.brightsky) +
       `<div>DWD-Tageswerte: ${d.running ? '<span class="muted">werden geladen …</span>' : d.ok === false ? `<span class="bad">${esc(d.error)}</span>` : d.updated ? `<span class="ok">aktualisiert ${new Date(+d.updated * 1000).toLocaleString("de-DE")}</span>` : '<span class="muted">noch nicht geladen</span>'}</div>` +
       `</div></div></div>`;
@@ -233,7 +234,9 @@ async function boot() {
     S = js.settings;
     META = { fact_types: js.fact_types, pages: js.pages };
     try {
-      STATUS = (await api("GET", "/api/state")).status;
+      const st = await api("GET", "/api/state");
+    STATUS = st.status;
+    STATUS.demo = st.demo;
     } catch (e) {
       STATUS = null;
     }

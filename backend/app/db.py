@@ -143,3 +143,11 @@ def daily_bounds(station: str) -> tuple[str | None, str | None]:
     with conn() as c:
         r = c.execute("SELECT MIN(date) AS a, MAX(date) AS b FROM daily WHERE station=?", (station,)).fetchone()
     return r["a"], r["b"]
+
+
+def clear_all() -> None:
+    """Löscht Messwerte, DWD-Tageswerte und Metadaten (z. B. nach dem Demo-Modus)."""
+    with conn() as c:
+        c.execute("DELETE FROM readings")
+        c.execute("DELETE FROM daily")
+        c.execute("DELETE FROM meta")

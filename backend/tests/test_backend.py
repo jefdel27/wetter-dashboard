@@ -222,3 +222,23 @@ def test_api_state_offline(monkeypatch):
         assert len(an["last30"]["days"]) == 30
         r = c.put("/api/settings", json=dict(c.get("/api/settings").json()["settings"], stale_minutes=3))
         assert r.status_code == 400
+
+
+def test_demo_data_removed_after_demo(monkeypatch):
+    import asyncio
+    from app import db, demo, main
+    demo.seed_sensors()
+    db.set_meta("demo_data", "1")
+    monkeypatch.setattr(main, "DEMO", False)
+
+    async def run():
+        async def noop():
+            return None
+        monkeypatch.setattr(main, "ha_loop", noop)
+        monkeypatch.setattr(main, "dwd_loop", noop)
+        monkeypatch.setattr(main, "warn_loop", noop)
+        async with main.lifespan(main.app):
+            pass
+    asyncio.run(run())
+    assert db.get_meta("demo_data") is None
+    assert db.readings("aussen", "t", 0) == []

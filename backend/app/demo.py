@@ -140,6 +140,7 @@ def seed_sensors_recent() -> None:
 
 def enable() -> None:
     db.init()
+    db.set_meta("demo_data", "1")
     seed_history()
     seed_sensors()
     brightsky.hourly = fake_hourly

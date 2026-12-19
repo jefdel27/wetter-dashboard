@@ -25,6 +25,7 @@ log = logging.getLogger("wetter")
 
 STATIC = Path(os.environ.get("STATIC_DIR", Path(__file__).resolve().parent.parent / "static"))
 VERSION = os.environ.get("APP_VERSION", "dev")
+DEMO = os.environ.get("DEMO", "").strip().lower() in ("1", "true", "ja", "yes", "on")
 dwd_status = {"ok": None, "error": None, "running": False}
 
 
@@ -89,10 +90,15 @@ async def warn_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
-    if os.environ.get("DEMO") == "1":
+    if DEMO:
         from . import demo
         demo.enable()
         log.warning("DEMO-Modus: es werden erfundene Daten angezeigt")
+    elif db.get_meta("demo_data"):
+        # Nach dem Demo-Modus die erfundenen Werte entfernen, damit echte Daten geladen werden.
+        db.clear_all()
+        log.warning("Demo-Daten entfernt, echte Daten werden jetzt geladen")
+    log.info("Start: Version %s, Demo-Modus %s", VERSION, "AN" if DEMO else "aus")
     tasks = [asyncio.create_task(f()) for f in (ha_loop, dwd_loop, warn_loop)]
     yield
     for t in tasks:
@@ -205,6 +211,7 @@ async def api_state():
             "forecast_ok": bool(fc_rows),
         },
         "version": VERSION,
+        "demo": DEMO,
     }
 
 
