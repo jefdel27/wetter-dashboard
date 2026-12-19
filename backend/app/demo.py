@@ -1,0 +1,151 @@
+"""Demo-Modus (DEMO=1): erfundene Daten für Sensoren, Vorhersage, Warnungen,
+Radar und DWD-Historie. Zum Ausprobieren auf dem iPad, bevor Home Assistant
+und Internetzugang eingerichtet sind."""
+from __future__ import annotations
+
+import base64
+import math
+import random
+import time
+import zlib
+from array import array
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from . import brightsky, db, dwd, homeassistant
+
+STATION = "00691"
+
+
+def _temp(d: date, year_seed: int) -> float:
+    doy = d.timetuple().tm_yday
+    rnd = random.Random(d.toordinal() * 7 + year_seed)
+    return 9.5 - 8.5 * math.cos(2 * math.pi * (doy - 20) / 365) + rnd.gauss(0, 3.2)
+
+
+def seed_history() -> None:
+    if db.daily_count(STATION) > 1000:
+        return
+    rows = []
+    d = date(1890, 1, 1)
+    end = date.today() - timedelta(days=2)
+    while d <= end:
+        rnd = random.Random(d.toordinal())
+        t = _temp(d, 0) + (d.year - 1950) * 0.015
+        rain = max(0.0, rnd.gauss(0, 5)) if rnd.random() < 0.55 else 0.0
+        doy = d.timetuple().tm_yday
+        sun_max = 8 + 8 * -math.cos(2 * math.pi * (doy - 10) / 365)
+        sun = None if d.year < 1950 else round(max(0.0, min(sun_max, rnd.uniform(0, sun_max) - rain * 0.3)), 1)
+        rows.append({
+            "date": d.isoformat(), "tmk": round(t, 1), "txk": round(t + rnd.uniform(2, 6), 1),
+            "tnk": round(t - rnd.uniform(2, 6), 1), "rsk": round(rain, 1), "sdk": sun,
+            "shk": round(max(0.0, -t * 3 + rnd.gauss(0, 2)), 0) if t < 0 else 0.0,
+            "fx": round(rnd.uniform(6, 22) + (10 if rnd.random() < 0.03 else 0), 1),
+        })
+        d += timedelta(days=1)
+    db.upsert_daily(STATION, rows)
+    db.set_meta(f"dwd_full_{STATION}", str(int(time.time())))
+    db.set_meta(f"dwd_updated_{STATION}", str(int(time.time())))
+
+
+def seed_sensors() -> None:
+    now = int(time.time())
+    for i in range(0, 36 * 60, 5):
+        ts = now - i * 60
+        h = (ts % 86400) / 3600
+        db.add_reading("aussen", "t", ts, round(2.0 + 2.5 * math.sin((h - 9) / 24 * 2 * math.pi) - i / 2000, 1))
+        db.add_reading("aussen", "h", ts, round(85 - 6 * math.sin((h - 9) / 24 * 2 * math.pi), 0))
+        db.add_reading("innen", "t", ts, round(20.8 - 0.4 * math.sin((h - 15) / 24 * 2 * math.pi), 1))
+        db.add_reading("innen", "h", ts, round(61 + 3 * math.sin(i / 90), 0))
+
+
+async def fake_hourly(lat, lon, start, end, tz, max_age=900):
+    zone = ZoneInfo(tz)
+    out = []
+    t = datetime(start.year, start.month, start.day, tzinfo=zone)
+    stop = datetime(end.year, end.month, end.day, tzinfo=zone) + timedelta(days=1)
+    icons_day = ["cloudy", "partly-cloudy-day", "clear-day", "rain", "snow", "cloudy"]
+    while t < stop:
+        rnd = random.Random(int(t.timestamp()) // 3600)
+        night = t.hour < 8 or t.hour >= 17
+        temp = 1.5 + 2.8 * math.sin((t.hour - 9) / 24 * 2 * math.pi) + (t.toordinal() % 3) - 1
+        icon = icons_day[(t.toordinal() + t.hour // 6) % len(icons_day)]
+        if night and icon in ("partly-cloudy-day", "clear-day"):
+            icon = icon.replace("day", "night")
+        pop = rnd.choice([0, 5, 10, 30, 40, 70]) if icon in ("rain", "snow") else rnd.choice([0, 5, 10])
+        out.append({
+            "timestamp": t.isoformat(), "temperature": round(temp, 1), "icon": icon,
+            "precipitation_probability": pop, "precipitation": 0.4 if icon in ("rain", "snow") else 0,
+            "sunshine": 0 if night else rnd.choice([0, 20, 60]), "cloud_cover": rnd.randint(20, 100),
+        })
+        t += timedelta(hours=1)
+    return out
+
+
+async def fake_alerts(lat, lon, tz):
+    now = datetime.now(ZoneInfo(tz))
+    return [{
+        "id": 1, "alert_id": "demo-glaette", "severity": "minor", "event_de": "GLÄTTE",
+        "onset": (now - timedelta(hours=1)).isoformat(), "expires": (now + timedelta(hours=10)).isoformat(),
+        "description_de": "Es tritt leichte Glätte durch überfrierende Nässe auf. (Demo)",
+    }]
+
+
+async def fake_radar(lat, lon, distance_m, tz, now):
+    n = 61
+    frames = []
+    start = now.replace(second=0, microsecond=0) - timedelta(minutes=30 + now.minute % 5)
+    for k in range(31):
+        vals = array("H", [0] * (n * n))
+        for cx, cy, r, peak in ((10, 40, 9, 300), (25, 50, 12, 120), (0, 20, 7, 600)):
+            ox, oy = cx + k * 1.1, cy - k * 0.6
+            for y in range(max(0, int(oy - r)), min(n, int(oy + r) + 1)):
+                for x in range(max(0, int(ox - r)), min(n, int(ox + r) + 1)):
+                    dd = math.hypot(x - ox, (y - oy) * 1.3) / r
+                    if dd < 1:
+                        vals[y * n + x] = max(vals[y * n + x], int(peak * (1 - dd) ** 2))
+        frames.append({
+            "timestamp": (start + timedelta(minutes=5 * k)).isoformat(),
+            "source": "demo", "precipitation_5": base64.b64encode(zlib.compress(vals.tobytes())).decode(),
+        })
+    dlat = distance_m / 111320
+    dlon = distance_m / (111320 * math.cos(math.radians(lat)))
+    return {"radar": frames, "geometry": {"type": "Polygon", "coordinates": [
+        [lon - dlon, lat + dlat], [lon + dlon, lat + dlat], [lon + dlon, lat - dlat], [lon - dlon, lat - dlat]]},
+        "bbox": [0, 0, n - 1, n - 1]}
+
+
+async def fake_poll(settings):
+    homeassistant.status.update(ok=True, error=None, checked=int(time.time()))
+    seed_sensors_recent()
+
+
+async def fake_backfill(settings, hours=36):
+    return None
+
+
+async def fake_dwd(station, full=False):
+    seed_history()
+    return 0
+
+
+def seed_sensors_recent() -> None:
+    now = int(time.time())
+    h = (now % 86400) / 3600
+    db.add_reading("aussen", "t", now, round(2.0 + 2.5 * math.sin((h - 9) / 24 * 2 * math.pi), 1))
+    db.add_reading("aussen", "h", now, 87)
+    db.add_reading("innen", "t", now, 20.8)
+    db.add_reading("innen", "h", now, 64)
+
+
+def enable() -> None:
+    db.init()
+    seed_history()
+    seed_sensors()
+    brightsky.hourly = fake_hourly
+    brightsky.alerts = fake_alerts
+    brightsky.radar = fake_radar
+    brightsky.status.update(ok=True, error=None)
+    homeassistant.poll = fake_poll
+    homeassistant.backfill = fake_backfill
+    dwd.update = fake_dwd

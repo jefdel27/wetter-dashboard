@@ -17,7 +17,10 @@ RED, BLUE, YELLOW, WHITE = "#FF453A", "#64D2FF", "#FFD60A", "#FFFFFF"
 
 
 def de(v: float, d: int = 1) -> str:
-    return f"{v:.{d}f}".replace(".", ",").replace("-", "−")
+    s = f"{v:.{d}f}"
+    if s.startswith("-") and float(s) == 0:
+        s = s[1:]  # kein "−0"
+    return s.replace(".", ",").replace("-", "−")
 
 
 def day_name(d: date) -> str:

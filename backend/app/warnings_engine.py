@@ -27,7 +27,10 @@ def register_notifier(fn: Notifier) -> None:
 
 
 def _de(v: float, d: int = 0) -> str:
-    return f"{v:.{d}f}".replace(".", ",").replace("-", "−")
+    s = f"{v:.{d}f}"
+    if s.startswith("-") and float(s) == 0:
+        s = s[1:]  # kein "−0"
+    return s.replace(".", ",").replace("-", "−")
 
 
 def _hm(ts: datetime) -> str:

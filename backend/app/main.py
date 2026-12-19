@@ -89,6 +89,10 @@ async def warn_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
+    if os.environ.get("DEMO") == "1":
+        from . import demo
+        demo.enable()
+        log.warning("DEMO-Modus: es werden erfundene Daten angezeigt")
     tasks = [asyncio.create_task(f()) for f in (ha_loop, dwd_loop, warn_loop)]
     yield
     for t in tasks:

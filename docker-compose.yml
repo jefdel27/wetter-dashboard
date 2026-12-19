@@ -1,0 +1,15 @@
+services:
+  wetter:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-1}
+    container_name: wetter-dashboard
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file: .env
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - ./data:/data

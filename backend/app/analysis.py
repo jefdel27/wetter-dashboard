@@ -109,7 +109,7 @@ def compare(station: str, today: date, series: list[dict]) -> dict:
                 "values": [_r(v) for v in vals], "has_data": any(v is not None for v in vals)}
 
     recent = [line(b, YEAR_COLORS[i]) for i, b in enumerate(range(1, 6))]
-    old = [line(b, YEAR_COLORS[i]) for i, b in enumerate((10, 25, 50, 100))]
+    old = [line(b, YEAR_COLORS[i]) for i, b in zip((0, 1, 2, 4), (10, 25, 50, 100))]
     avg_all = _all_years_mean(station, days, "tmk")
     old.append({"label": "Ø gesamt", "color": "#FFFFFF", "dash": "6 5", "values": avg_all,
                 "has_data": any(v is not None for v in avg_all)})
