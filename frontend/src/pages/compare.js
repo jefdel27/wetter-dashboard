@@ -103,7 +103,9 @@ function bars(id, name, key, color, unit, unitLong) {
       }
       this.el.getBoundingClientRect();
       for (let i = 0; i < bars.length; i++) {
-        bars[i].style.webkitTransition = bars[i].style.transition = "";
+        // Zeilen nacheinander, je 120 ms versetzt
+        const d = "width 1.8s cubic-bezier(0.45, 0, 0.2, 1) " + i * 0.12 + "s";
+        bars[i].style.webkitTransition = bars[i].style.transition = d;
         bars[i].style.width = bars[i].getAttribute("data-w") + "%";
       }
     },

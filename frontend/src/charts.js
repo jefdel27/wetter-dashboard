@@ -216,25 +216,27 @@ export function animate(root) {
     paths[i].style.strokeDashoffset = "0";
   }
   for (let i = 0; i < fades.length; i++) {
-    fades[i].style.webkitTransition = fades[i].style.transition = "opacity 1s ease .4s";
+    fades[i].style.webkitTransition = fades[i].style.transition = "opacity 1.8s ease-in-out .6s";
     fades[i].style.opacity = "1";
   }
   const bars = root.querySelectorAll("rect[data-h]");
   if (!bars.length) return;
   const t0 = Date.now();
-  const D = 700;
+  const D = 1800; // Gesamtdauer; jeder Balken wächst 900 ms, leicht versetzt von links nach rechts
+  const GROW = 900;
+  const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
   function frame() {
-    const k = Math.min(1, (Date.now() - t0) / D);
-    const e = 1 - Math.pow(1 - k, 3);
+    const t = Date.now() - t0;
     for (let i = 0; i < bars.length; i++) {
       const b = bars[i];
       const h = +b.getAttribute("data-h");
       const y = +b.getAttribute("data-y");
-      const delay = Math.min(1, Math.max(0, e * 1.3 - (i / bars.length) * 0.3));
-      b.setAttribute("height", String(h * delay));
-      b.setAttribute("y", String(y + h * (1 - delay)));
+      const start = (i / Math.max(1, bars.length - 1)) * (D - GROW);
+      const e = ease(Math.min(1, Math.max(0, (t - start) / GROW)));
+      b.setAttribute("height", String(h * e));
+      b.setAttribute("y", String(y + h * (1 - e)));
     }
-    if (k < 1) requestAnimationFrame(frame);
+    if (t < D) requestAnimationFrame(frame);
   }
   frame();
 }
