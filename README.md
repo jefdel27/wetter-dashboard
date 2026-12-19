@@ -19,7 +19,7 @@ Dazu kommen ein automatischer Nachtmodus, die Rückkehr zur Startseite nach 2 Mi
 | Sensoren innen/außen | Home Assistant REST-API (Zigbee-Sensoren) |
 | Vorhersage, amtliche Warnungen, Radar | [Bright Sky](https://brightsky.dev) (freie API für DWD-Open-Data: MOSMIX, Warnungen, RADOLAN RV) |
 | Historische Tageswerte (Fakten, 30 Tage, Vergleiche) | [DWD Climate Data Center](https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/), Station 00691 Bremen |
-| Hintergrundkarte Radar | CARTO Dark Matter (© OpenStreetMap-Mitwirkende, © CARTO), wird einmalig geladen und lokal gespeichert |
+| Hintergrundkarte Radar | OpenStreetMap (© OpenStreetMap-Mitwirkende), einmalig geladen, abgedunkelt und lokal gespeichert |
 
 Die DWD-Tageswerte werden beim ersten Start einmal komplett geladen (seit 1890, etwa 1 Minute) und danach jede Nacht um 3:30 Uhr aktualisiert. Der DWD veröffentlicht die Tageswerte mit 1 bis 2 Tagen Verzug. Fehlende Tage füllt das Dashboard mit stündlichen Bright-Sky-Messwerten, die Temperatur von heute kommt vom Außensensor.
 
