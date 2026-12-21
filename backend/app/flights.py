@@ -1,7 +1,8 @@
 """Flugbewegungen in der Nähe (online über adsb.lol, frei und ohne Schlüssel).
 
 Positionen: https://api.adsb.lol/v2/point/{lat}/{lon}/{radius_nm}
-Strecken:   POST https://api.adsb.lol/api/0/routeset (Start/Ziel zum Rufzeichen)
+Strecken:   POST https://api.adsb.lol/api/0/routeset, ersatzweise
+            GET https://api.adsbdb.com/v0/callsign/{rufzeichen} (Start/Ziel zum Rufzeichen)
 Die Karte ist eine abgedunkelte OpenStreetMap-Karte wie beim Radar.
 """
 from __future__ import annotations
@@ -123,7 +124,7 @@ def type_label(code: str | None, desc: str | None) -> tuple[str, str]:
 
 
 def route_label(route: dict | None) -> tuple[str, str]:
-    if not route or not route.get("plausible", True):
+    if not _plausible(route):
         return "–", "Strecke unbekannt"
     aps = route.get("_airports") or []
     codes = route.get("_airport_codes_iata") or ""
@@ -159,7 +160,7 @@ def build(acs: list[dict], routes: dict[str, dict | None], lat0: float, lon0: fl
         d = distance_km(lat0, lon0, ac["lat"], ac["lon"])
         if d > radius_km:
             continue
-        cs = (ac.get("flight") or "").strip()
+        cs = (ac.get("flight") or "").strip().upper()
         flight, airline = flight_label(cs, ac.get("r"))
         if not airline and ac.get("ownOp"):
             airline = str(ac["ownOp"]).title()
@@ -190,24 +191,80 @@ async def fetch_aircraft(lat: float, lon: float, radius_km: float) -> list[dict]
         return r.json().get("ac") or []
 
 
+ADSBDB = "https://api.adsbdb.com"
+ROUTE_TTL = 6 * 3600       # bekannte Strecke
+MISS_TTL = 30 * 60         # unbekannt: nach 30 Minuten erneut fragen
+
+
+def _plausible(route: dict | None) -> bool:
+    if not route or len(route.get("_airports") or []) < 2:
+        return False
+    p = route.get("plausible", True)
+    return p not in (False, 0, "0", "false")
+
+
+def _from_adsbdb(js: dict) -> dict | None:
+    """adsbdb-Antwort in das routeset-Format umwandeln."""
+    fr = ((js or {}).get("response") or {})
+    fr = fr.get("flightroute") if isinstance(fr, dict) else None
+    if not fr or not fr.get("origin") or not fr.get("destination"):
+        return None
+
+    def ap(a):
+        return {"iata": a.get("iata_code"), "icao": a.get("icao_code"),
+                "location": a.get("municipality") or a.get("name"), "name": a.get("name")}
+
+    stops = [fr["origin"]] + ([fr["midpoint"]] if fr.get("midpoint") else []) + [fr["destination"]]
+    return {"plausible": True, "_airports": [ap(a) for a in stops], "source": "adsbdb"}
+
+
+async def _routeset(c: httpx.AsyncClient, todo: list[dict]) -> dict[str, dict]:
+    body = {"planes": [{"callsign": p["callsign"], "lat": p["lat"], "lng": p["lon"]} for p in todo]}
+    try:
+        r = await c.post(API + "/api/0/routeset", json=body)
+        r.raise_for_status()
+        res = r.json() or []
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("adsb.lol-Strecken nicht verfügbar: %s", e)
+        return {}
+    if isinstance(res, dict):
+        res = res.get("routes") or res.get("planes") or [res]
+    return {str(x.get("callsign", "")).strip().upper(): x for x in res if isinstance(x, dict)}
+
+
+async def _adsbdb(c: httpx.AsyncClient, callsign: str) -> dict | None:
+    try:
+        r = await c.get(f"{ADSBDB}/v0/callsign/{callsign}")
+        if r.status_code == 404:
+            return None
+        r.raise_for_status()
+        return _from_adsbdb(r.json())
+    except (httpx.HTTPError, ValueError) as e:
+        log.info("adsbdb %s: %s", callsign, e)
+        return None
+
+
 async def fetch_routes(planes: list[dict]) -> None:
-    """Strecken für unbekannte Rufzeichen nachladen (6 Stunden zwischengespeichert)."""
+    """Start und Ziel zum Rufzeichen: erst adsb.lol (routeset), sonst adsbdb.com."""
     now = time.time()
-    todo = [p for p in planes if p["callsign"] and (p["callsign"] not in _routes or now - _routes[p["callsign"]][0] > 6 * 3600)]
+
+    def due(cs):
+        hit = _routes.get(cs)
+        return hit is None or now - hit[0] > (ROUTE_TTL if hit[1] else MISS_TTL)
+
+    todo = [p for p in planes if p["callsign"] and due(p["callsign"])][:30]
     if not todo:
         return
-    body = {"planes": [{"callsign": p["callsign"], "lat": p["lat"], "lng": p["lon"]} for p in todo[:40]]}
-    try:
-        async with httpx.AsyncClient(base_url=API, headers=HEADERS, timeout=15) as c:
-            r = await c.post("/api/0/routeset", json=body)
-            r.raise_for_status()
-            res = r.json() or []
-    except (httpx.HTTPError, ValueError) as e:
-        log.info("Strecken nicht verfügbar: %s", e)
-        return
-    found = {x.get("callsign", "").strip(): x for x in res if isinstance(x, dict)}
-    for p in todo[:40]:
-        _routes[p["callsign"]] = (now, found.get(p["callsign"]))
+    async with httpx.AsyncClient(headers=HEADERS, timeout=15) as c:
+        found = await _routeset(c, todo)
+        missing = [p["callsign"] for p in todo if not _plausible(found.get(p["callsign"]))]
+        extra = await asyncio.gather(*[_adsbdb(c, cs) for cs in missing[:10]])
+    for cs, rt in zip(missing[:10], extra):
+        if rt:
+            found[cs] = rt
+    for p in todo:
+        rt = found.get(p["callsign"])
+        _routes[p["callsign"]] = (now, rt if _plausible(rt) else None)
     if len(_routes) > 2000:
         for k in sorted(_routes, key=lambda k: _routes[k][0])[:1000]:
             _routes.pop(k, None)
@@ -228,7 +285,7 @@ async def state(settings: dict) -> dict:
             if _cache["data"] and _cache["key"] == key:
                 return dict(_cache["data"], stale=True)
             raise
-        flying = [{"callsign": (a.get("flight") or "").strip(), "lat": a.get("lat"), "lon": a.get("lon")}
+        flying = [{"callsign": (a.get("flight") or "").strip().upper(), "lat": a.get("lat"), "lon": a.get("lon")}
                   for a in acs if is_flying(a) and distance_km(lat, lon, a["lat"], a["lon"]) <= radius]
         await fetch_routes(flying)
         routes = {k: v[1] for k, v in _routes.items()}

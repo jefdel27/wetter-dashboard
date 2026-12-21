@@ -273,3 +273,30 @@ def test_settings_migration_adds_flights(tmp_data):
     config._cache = None
     s = config.load()
     assert s["pages"][:2] == ["flights", "start"] and s["flights"]["radius_km"] == 25
+
+
+def test_routes_fallback_adsbdb(monkeypatch):
+    import asyncio
+    from app import flights
+    flights._routes.clear()
+
+    async def routeset(c, todo):  # adsb.lol kennt nur DLH359, EXS69E unplausibel
+        return {"DLH359": {"plausible": 1, "_airports": [{"iata": "BRE", "location": "Bremen"}, {"iata": "FRA", "location": "Frankfurt"}]},
+                "EXS69E": {"plausible": 0, "_airports": [{"iata": "X"}, {"iata": "Y"}]}}
+
+    calls = []
+
+    async def adsbdb(c, cs):
+        calls.append(cs)
+        js = {"response": {"flightroute": {"origin": {"iata_code": "MAN", "municipality": "Manchester"},
+                                           "destination": {"iata_code": "TFS", "municipality": "Teneriffa"}}}}
+        return flights._from_adsbdb(js) if cs == "EXS69E" else None
+
+    monkeypatch.setattr(flights, "_routeset", routeset)
+    monkeypatch.setattr(flights, "_adsbdb", adsbdb)
+    planes = [{"callsign": c, "lat": 53, "lon": 8.6} for c in ("DLH359", "EXS69E", "CFG9KP")]
+    asyncio.run(flights.fetch_routes(planes))
+    assert sorted(calls) == ["CFG9KP", "EXS69E"]
+    assert flights.route_label(flights._routes["DLH359"][1]) == ("BRE → FRA", "Bremen – Frankfurt")
+    assert flights.route_label(flights._routes["EXS69E"][1]) == ("MAN → TFS", "Manchester – Teneriffa")
+    assert flights._routes["CFG9KP"][1] is None
