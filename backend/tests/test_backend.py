@@ -300,3 +300,30 @@ def test_routes_fallback_adsbdb(monkeypatch):
     assert flights.route_label(flights._routes["DLH359"][1]) == ("BRE → FRA", "Bremen – Frankfurt")
     assert flights.route_label(flights._routes["EXS69E"][1]) == ("MAN → TFS", "Manchester – Teneriffa")
     assert flights._routes["CFG9KP"][1] is None
+
+
+def test_yesterday_facts():
+    from app import facts
+    yd = date(2026, 12, 20)
+    recent = {}
+    for i in range(1, 120):
+        d = yd - timedelta(days=i)
+        recent[d.isoformat()] = {"txk": 6.0, "tmk": 3.0, "rsk": 0.0 if i < 10 else 2.0, "sdk": 1.0}
+    recent[date(2026, 10, 4).isoformat()]["txk"] = 15.0        # letzter so warmer Tag
+    recent[date(2026, 10, 29).isoformat()]["rsk"] = 13.0       # 52 Tage vorher mehr Regen
+    recent[yd.isoformat()] = {"txk": 14.2, "tmk": 9.0, "rsk": 12.4, "sdk": 0.5}
+    texts = [c["before"] + c["value"] + c["after"] for c in facts.yesterday_candidates(yd, recent)]
+    assert "Gestern war mit bis zu 14,2 °C der wärmste Tag seit dem 4. Oktober." in texts
+    assert "So viel wie gestern hat es seit 52 Tagen nicht geregnet: 12,4 Liter pro Quadratmeter." in texts
+    assert not any("kälteste" in t or "sonnig" in t for t in texts)
+
+    # Trockenphase: gestern kein Regen, 9 Tage am Stück
+    recent[yd.isoformat()] = {"txk": 5.0, "tmk": 3.0, "rsk": 0.0, "sdk": 0.0}
+    texts = [c["before"] + c["value"] + c["after"] for c in facts.yesterday_candidates(yd, recent)]
+    assert "Bis gestern hat es 10 Tage lang nicht geregnet." in texts
+
+    # Datenlücke: keine "seit"-Behauptung
+    del recent[date(2026, 11, 15).isoformat()]
+    recent[yd.isoformat()] = {"txk": 14.2, "tmk": 9.0, "rsk": 0.5, "sdk": 0.5}
+    texts = [c["before"] + c["value"] + c["after"] for c in facts.yesterday_candidates(yd, recent)]
+    assert not any("wärmste" in t for t in texts)

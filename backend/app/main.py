@@ -150,21 +150,30 @@ async def fact_for(s: dict, now: datetime, fc_rows: list[dict]) -> dict | None:
         return None
     yd = today - timedelta(days=1)
     y_rows = db.daily_same_day(station, yd.strftime("%m-%d"))
-    ymap = db.daily_range(station, yd.isoformat(), yd.isoformat())
-    yesterday = dict(ymap[yd.isoformat()]) if yd.isoformat() in ymap else None
-    if yesterday is None or yesterday.get("txk") is None:
+    # Letzte gut 13 Monate bis gestern; die jüngsten Tage fehlen beim DWD oft noch
+    # und werden mit stündlichen Bright-Sky-Messwerten ergänzt.
+    recent = {k: dict(v) for k, v in db.daily_range(station, (yd - timedelta(days=400)).isoformat(), yd.isoformat()).items()}
+    gaps = [yd - timedelta(days=i) for i in range(10)
+            if (yd - timedelta(days=i)).isoformat() not in recent
+            or recent[(yd - timedelta(days=i)).isoformat()].get("txk") is None]
+    if gaps:
         try:
-            obs = await brightsky.daily_observations(s["location"]["lat"], s["location"]["lon"], [yd], config.TZ, until=now)
-            yesterday = obs.get(yd.isoformat()) or yesterday
+            obs = await brightsky.daily_observations(s["location"]["lat"], s["location"]["lon"], gaps, config.TZ, until=now)
+            for k, v in obs.items():
+                cur = recent.setdefault(k, {"date": k})
+                for col in ("tmk", "txk", "tnk", "rsk", "sdk"):
+                    if cur.get(col) is None and v.get(col) is not None:
+                        cur[col] = v[col]
         except Exception:
             pass
+    yesterday = recent.get(yd.isoformat())
     by_year = {int(r["date"][:4]): r for r in rows}
     cands = facts.candidates(
         rows, today,
         forecast_max=forecast.today_max(fc_rows, now, tz()) if fc_rows else None,
         forecast_min=forecast.today_min(fc_rows, now, tz()) if fc_rows else None,
         yesterday=yesterday, yesterday_rows=y_rows, rows_by_year=by_year,
-    )
+    ) + facts.yesterday_candidates(yd, recent)
     return facts.pick(cands, s["facts"], now, s["display"]["fact_rotate_minutes"])
 
 

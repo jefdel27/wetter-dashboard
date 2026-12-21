@@ -141,6 +141,83 @@ def candidates(rows: list, today: date, *, forecast_max=None, forecast_min=None,
     return out
 
 
+MIN_GAP = 14  # erst ab zwei Wochen ist "seit ..." eine Nachricht
+MIN_DRY = 7
+
+
+def _since_text(gap: int) -> str:
+    if gap < 60:
+        return f"{gap} Tagen"
+    if gap < 365:
+        return f"{gap // 30} Monaten"
+    return "über einem Jahr"
+
+
+def _date_text(d: date, ref: date) -> str:
+    return f"dem {day_name(d)}" + (f" {d.year}" if (ref - d).days > 300 else "")
+
+
+def _last_at_least(recent: dict, yd: date, col: str, v: float, lower: bool = False):
+    """Jüngster Tag vor gestern mit einem Wert >= v (bzw. <= v).
+    Gibt (Tag, Abstand) zurück; None, wenn eine Datenlücke die Aussage unsicher macht."""
+    d = yd - timedelta(days=1)
+    stop = yd - timedelta(days=400)
+    while d > stop:
+        r = recent.get(d.isoformat())
+        x = r.get(col) if r else None
+        if x is None:
+            return None  # Lücke: lieber nichts behaupten
+        if (x <= v) if lower else (x >= v):
+            return d, (yd - d).days
+        d -= timedelta(days=1)
+    return "over", 400
+
+
+def yesterday_candidates(yd: date, recent: dict) -> list[dict]:
+    """Gestern im Vergleich zu den letzten Wochen und Monaten."""
+    y = recent.get(yd.isoformat()) or {}
+    out: list[dict] = []
+
+    def score(gap):
+        return 40 + min(45, gap / 4)
+
+    if y.get("txk") is not None:
+        res = _last_at_least(recent, yd, "txk", y["txk"])
+        if res and res[1] >= MIN_GAP:
+            since = "seit über einem Jahr" if res[0] == "over" else f"seit {_date_text(res[0], yd)}"
+            out.append(_fact("yesterday", score(res[1]), "Gestern war mit bis zu ", f"{de(y['txk'])} °C",
+                             f" der wärmste Tag {since}.", RED))
+    if y.get("tmk") is not None:
+        res = _last_at_least(recent, yd, "tmk", y["tmk"], lower=True)
+        if res and res[1] >= MIN_GAP:
+            since = "seit über einem Jahr" if res[0] == "over" else f"seit {_date_text(res[0], yd)}"
+            out.append(_fact("yesterday", score(res[1]), "Gestern war mit durchschnittlich ", f"{de(y['tmk'])} °C",
+                             f" der kälteste Tag {since}.", BLUE))
+    if y.get("rsk") is not None and y["rsk"] >= 1:
+        res = _last_at_least(recent, yd, "rsk", y["rsk"])
+        if res and res[1] >= MIN_GAP:
+            out.append(_fact("yesterday", score(res[1]), "So viel wie gestern hat es seit ", _since_text(res[1]),
+                             f" nicht geregnet: {de(y['rsk'])} Liter pro Quadratmeter.", BLUE))
+    if y.get("sdk") is not None and y["sdk"] >= 1:
+        res = _last_at_least(recent, yd, "sdk", y["sdk"])
+        if res and res[1] >= MIN_GAP:
+            out.append(_fact("yesterday", score(res[1]), "So sonnig wie gestern war es seit ", _since_text(res[1]),
+                             f" nicht: {de(y['sdk'])} Stunden Sonnenschein.", YELLOW))
+    if y.get("rsk") is not None and y["rsk"] < 0.1:
+        n = 0
+        d = yd
+        while True:
+            r = recent.get(d.isoformat())
+            if not r or r.get("rsk") is None or r["rsk"] >= 0.1:
+                break
+            n += 1
+            d -= timedelta(days=1)
+        if n >= MIN_DRY and r and r.get("rsk") is not None:  # Beginn der Trockenphase ist sicher bekannt
+            out.append(_fact("yesterday", 35 + min(45, n * 2), "Bis gestern hat es ", f"{n} Tage",
+                             " lang nicht geregnet.", YELLOW))
+    return out
+
+
 def pick(cands: list[dict], enabled: dict, now: datetime, rotate_minutes: float) -> dict | None:
     cs = [c for c in cands if enabled.get(c["type"], True)]
     if not cs:

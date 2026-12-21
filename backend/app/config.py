@@ -26,6 +26,7 @@ FACT_TYPES = {
     "record_gust": "Stärkste Böe",
     "years_ago": "Heute vor 10/25/50/100 Jahren",
     "ranking": "Einordnung von gestern/heute",
+    "yesterday": "Gestern im Vergleich zu den letzten Wochen",
 }
 
 # Seiten in der Reihenfolge der Wischnavigation (Schlüssel -> Anzeigename).
