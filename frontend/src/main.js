@@ -1,5 +1,6 @@
 // Wetter-Dashboard – App-Rahmen: Skalierung, Wischen, Seitenpunkte, Datenabruf,
 // Nachtmodus, automatische Rückkehr zur Startseite.
+import flights from "./pages/flights.js";
 import start from "./pages/start.js";
 import radarPage from "./pages/radar.js";
 import days30 from "./pages/days30.js";
@@ -9,6 +10,7 @@ import { esc } from "./format.js";
 
 // Neue Seiten hier registrieren (Schlüssel = Seiten-ID aus den Einstellungen).
 const REGISTRY = {
+  flights,
   start,
   radar: radarPage,
   days30,
@@ -30,7 +32,8 @@ const dimEl = document.getElementById("dim");
 
 const ctx = { state: null, analysis: null, radar: null };
 let pages = [];
-let current = /^#\d+$/.test(location.hash) ? +location.hash.slice(1) : 0; // #2 = dritte Seite (zum Testen)
+// Startseite muss nicht die erste sein (Flüge liegen links davon). #2 = dritte Seite (zum Testen).
+let current = /^#\d+$/.test(location.hash) ? +location.hash.slice(1) : -1;
 let lastTouch = Date.now();
 let lastOk = 0;
 let scale = 1;
@@ -66,6 +69,7 @@ function buildPages(ids) {
   const list = ids.filter((id) => REGISTRY[id]);
   if (list.indexOf("start") < 0) list.unshift("start");
   if (pages.length && pages.map((p) => p.id).join() === list.join()) return;
+  const curId = pages[current] ? pages[current].id : null;
   pages.forEach((p) => p.hide && p.hide());
   strip.innerHTML = "";
   pages = list.map((id) => {
@@ -82,9 +86,15 @@ function buildPages(ids) {
   dotsEl.innerHTML = pages
     .map((p, i) => `<button data-i="${i}" aria-label="${esc(p.name)}"><span></span></button>`)
     .join("");
-  current = Math.min(current, pages.length - 1);
+  const keep = curId ? list.indexOf(curId) : -1;
+  current = keep >= 0 ? keep : current < 0 || curId ? homeIndex() : Math.min(current, pages.length - 1);
   go(current, false);
   tick();
+}
+
+function homeIndex() {
+  for (let i = 0; i < pages.length; i++) if (pages[i].id === "start") return i;
+  return 0;
 }
 
 function setX(x, animated) {
@@ -230,7 +240,7 @@ function tick() {
   const demo = !!(ctx.state && ctx.state.demo);
   pages.forEach((p) => p.tick && p.tick(now, f, demo));
   const ret = ctx.state ? ctx.state.display.auto_return_minutes : 2;
-  if (ret > 0 && current !== 0 && Date.now() - lastTouch > ret * 60 * 1000 && modal.className !== "open") go(0, true);
+  if (ret > 0 && current !== homeIndex() && Date.now() - lastTouch > ret * 60 * 1000 && modal.className !== "open") go(homeIndex(), true);
   if (modal.className === "open" && Date.now() - lastTouch > 3 * 60 * 1000) modal.className = "";
   applyDim();
   // Einmal täglich um 4 Uhr neu laden (hält den alten Safari frisch).
@@ -278,6 +288,7 @@ function touch() {
 }
 
 const app = {
+  get,
   justDragged: () => dragged,
   touch,
   openWarning,
@@ -290,7 +301,7 @@ window.addEventListener("resize", layout);
 window.addEventListener("orientationchange", () => setTimeout(layout, 300));
 layout();
 bindSwipe();
-buildPages(["start", "radar", "days30", "compare_temp", "compare_precip", "compare_sun"]);
+buildPages(["flights", "start", "radar", "days30", "compare_temp", "compare_precip", "compare_sun"]);
 loadState();
 loadAnalysis();
 setInterval(loadState, STATE_MS);

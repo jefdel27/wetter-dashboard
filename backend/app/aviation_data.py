@@ -1,0 +1,68 @@
+"""Kleine Nachschlagetabellen: Airlines (ICAO-Code) und Flugzeugtypen (ICAO-Typcode).
+
+Unbekannte Codes werden einfach roh angezeigt. Ergänzungen sind willkommen.
+"""
+
+# ICAO-Airline-Code -> (IATA-Code, Name)
+AIRLINES = {
+    "DLH": ("LH", "Lufthansa"), "CLH": ("LH", "Lufthansa CityLine"), "LHX": ("LH", "Lufthansa City Airlines"),
+    "EWG": ("EW", "Eurowings"), "OCN": ("4Y", "Discover Airlines"), "CFG": ("DE", "Condor"),
+    "TUI": ("X3", "TUIfly"), "SXD": ("SX", "Sundair"), "MBU": ("WK", "Marabu"), "GEC": ("LH", "Lufthansa Cargo"),
+    "BOX": ("3S", "AeroLogic"), "AUA": ("OS", "Austrian"), "SWR": ("LX", "Swiss"), "EDW": ("WK", "Edelweiss"),
+    "BEL": ("SN", "Brussels Airlines"), "KLM": ("KL", "KLM"), "KLC": ("WA", "KLM Cityhopper"),
+    "AFR": ("AF", "Air France"), "HOP": ("A5", "Air France Hop"), "BAW": ("BA", "British Airways"),
+    "SAS": ("SK", "SAS"), "SZS": ("SK", "SAS Connect"), "NOZ": ("DY", "Norwegian"), "NSZ": ("D8", "Norwegian"),
+    "FIN": ("AY", "Finnair"), "ICE": ("FI", "Icelandair"), "RYR": ("FR", "Ryanair"), "RUK": ("RK", "Ryanair UK"),
+    "MAY": ("FR", "Malta Air"), "LDM": ("OE", "Lauda Europe"), "EZY": ("U2", "easyJet"), "EJU": ("EC", "easyJet Europe"),
+    "EZS": ("DS", "easyJet Switzerland"), "WZZ": ("W6", "Wizz Air"), "WMT": ("W4", "Wizz Air Malta"),
+    "TRA": ("HV", "Transavia"), "TVF": ("TO", "Transavia France"), "VLG": ("VY", "Vueling"),
+    "IBE": ("IB", "Iberia"), "AEA": ("UX", "Air Europa"), "TAP": ("TP", "TAP Air Portugal"), "ITY": ("AZ", "ITA Airways"),
+    "LOT": ("LO", "LOT"), "CSA": ("OK", "Czech Airlines"), "AEE": ("A3", "Aegean"), "THY": ("TK", "Turkish Airlines"),
+    "PGT": ("PC", "Pegasus"), "SXS": ("XQ", "SunExpress"), "UAE": ("EK", "Emirates"), "QTR": ("QR", "Qatar Airways"),
+    "ETD": ("EY", "Etihad"), "UAL": ("UA", "United"), "DAL": ("DL", "Delta"), "AAL": ("AA", "American"),
+    "ACA": ("AC", "Air Canada"), "SIA": ("SQ", "Singapore Airlines"), "CPA": ("CX", "Cathay Pacific"),
+    "AIC": ("AI", "Air India"), "ELY": ("LY", "El Al"), "BTI": ("BT", "airBaltic"), "EIN": ("EI", "Aer Lingus"),
+    "VIR": ("VS", "Virgin Atlantic"), "NAX": ("DY", "Norwegian"), "FDX": ("FX", "FedEx"), "UPS": ("5X", "UPS"),
+    "DHK": ("D0", "DHL Air"), "BCS": ("QY", "European Air Transport"), "CLX": ("CV", "Cargolux"),
+    "DCS": ("", "DC Aviation"), "AHO": ("", "Air Hamburg"), "GAF": ("", "Luftwaffe"), "NJE": ("", "NetJets"),
+    "EXS": ("LS", "Jet2"), "TOM": ("BY", "TUI Airways"), "TFL": ("OR", "TUI fly Netherlands"), "JAF": ("TB", "TUI fly Belgium"),
+    "BCY": ("", "CityJet"), "DAT": ("DX", "DAT"), "RJA": ("RJ", "Royal Jordanian"), "MSR": ("MS", "EgyptAir"),
+    "RAM": ("AT", "Royal Air Maroc"), "CHH": ("HU", "Hainan Airlines"), "CCA": ("CA", "Air China"),
+    "WIF": ("WF", "Widerøe"), "LGL": ("LG", "Luxair"), "ADR": ("JP", "Adria"), "CTN": ("OU", "Croatia Airlines"),
+    "ROT": ("RO", "Tarom"), "BBD": ("", "Bluebird Cargo"), "HFY": ("5K", "Hi Fly"), "AMC": ("KM", "Air Malta"),
+    "KAL": ("KE", "Korean Air"), "JAL": ("JL", "Japan Airlines"), "ANA": ("NH", "ANA"), "AIZ": ("IZ", "Arkia"),
+}
+
+# ICAO-Typcode -> (Modell, Hersteller)
+TYPES = {
+    "A318": ("A318", "Airbus"), "A319": ("A319", "Airbus"), "A320": ("A320", "Airbus"), "A321": ("A321", "Airbus"),
+    "A19N": ("A319neo", "Airbus"), "A20N": ("A320neo", "Airbus"), "A21N": ("A321neo", "Airbus"),
+    "A332": ("A330-200", "Airbus"), "A333": ("A330-300", "Airbus"), "A338": ("A330-800", "Airbus"), "A339": ("A330-900", "Airbus"),
+    "A343": ("A340-300", "Airbus"), "A346": ("A340-600", "Airbus"), "A359": ("A350-900", "Airbus"), "A35K": ("A350-1000", "Airbus"),
+    "A388": ("A380", "Airbus"), "BCS1": ("A220-100", "Airbus"), "BCS3": ("A220-300", "Airbus"), "A400": ("A400M", "Airbus"),
+    "B733": ("737-300", "Boeing"), "B734": ("737-400", "Boeing"), "B735": ("737-500", "Boeing"), "B736": ("737-600", "Boeing"),
+    "B737": ("737-700", "Boeing"), "B738": ("737-800", "Boeing"), "B739": ("737-900", "Boeing"),
+    "B37M": ("737 MAX 7", "Boeing"), "B38M": ("737 MAX 8", "Boeing"), "B39M": ("737 MAX 9", "Boeing"), "B3XM": ("737 MAX 10", "Boeing"),
+    "B744": ("747-400", "Boeing"), "B748": ("747-8", "Boeing"), "B752": ("757-200", "Boeing"), "B763": ("767-300", "Boeing"),
+    "B764": ("767-400", "Boeing"), "B772": ("777-200", "Boeing"), "B77L": ("777-200LR", "Boeing"), "B77W": ("777-300ER", "Boeing"),
+    "B778": ("777-8", "Boeing"), "B779": ("777-9", "Boeing"), "B788": ("787-8", "Boeing"), "B789": ("787-9", "Boeing"), "B78X": ("787-10", "Boeing"),
+    "E170": ("E170", "Embraer"), "E75L": ("E175", "Embraer"), "E75S": ("E175", "Embraer"), "E190": ("E190", "Embraer"),
+    "E195": ("E195", "Embraer"), "E290": ("E190-E2", "Embraer"), "E295": ("E195-E2", "Embraer"),
+    "E35L": ("Legacy 600", "Embraer"), "E55P": ("Phenom 300", "Embraer"), "E50P": ("Phenom 100", "Embraer"),
+    "CRJ2": ("CRJ200", "Bombardier"), "CRJ7": ("CRJ700", "Bombardier"), "CRJ9": ("CRJ900", "Bombardier"), "CRJX": ("CRJ1000", "Bombardier"),
+    "DH8D": ("Dash 8-400", "De Havilland"), "AT72": ("ATR 72", "ATR"), "AT76": ("ATR 72-600", "ATR"), "AT75": ("ATR 72-500", "ATR"),
+    "AT45": ("ATR 42-500", "ATR"), "AT46": ("ATR 42-600", "ATR"), "SF34": ("Saab 340", "Saab"), "D328": ("Do 328", "Dornier"),
+    "J328": ("328JET", "Dornier"), "GLF5": ("Gulfstream V", "Gulfstream"), "GLF6": ("G650", "Gulfstream"),
+    "GLEX": ("Global Express", "Bombardier"), "GL5T": ("Global 5000", "Bombardier"), "GL7T": ("Global 7500", "Bombardier"),
+    "CL35": ("Challenger 350", "Bombardier"), "CL60": ("Challenger 600", "Bombardier"), "C56X": ("Citation Excel", "Cessna"),
+    "C68A": ("Citation Latitude", "Cessna"), "C25A": ("Citation CJ2", "Cessna"), "C25B": ("Citation CJ3", "Cessna"),
+    "C510": ("Citation Mustang", "Cessna"), "C172": ("172 Skyhawk", "Cessna"), "C152": ("152", "Cessna"), "C182": ("182 Skylane", "Cessna"),
+    "C208": ("208 Caravan", "Cessna"), "P28A": ("PA-28", "Piper"), "PA34": ("PA-34 Seneca", "Piper"), "PC12": ("PC-12", "Pilatus"),
+    "PC24": ("PC-24", "Pilatus"), "SR22": ("SR22", "Cirrus"), "SR20": ("SR20", "Cirrus"), "DA40": ("DA40", "Diamond"),
+    "DA42": ("DA42", "Diamond"), "DA62": ("DA62", "Diamond"), "BE20": ("King Air 200", "Beechcraft"), "B350": ("King Air 350", "Beechcraft"),
+    "EC35": ("H135", "Airbus Helicopters"), "EC45": ("H145", "Airbus Helicopters"), "EC30": ("H130", "Airbus Helicopters"),
+    "EC55": ("H155", "Airbus Helicopters"), "H160": ("H160", "Airbus Helicopters"), "A139": ("AW139", "Leonardo"),
+    "A169": ("AW169", "Leonardo"), "R44": ("R44", "Robinson"), "R22": ("R22", "Robinson"), "NH90": ("NH90", "NHIndustries"),
+    "C130": ("C-130 Hercules", "Lockheed"), "C30J": ("C-130J", "Lockheed"), "EUFI": ("Eurofighter", "Eurofighter"),
+    "A3ST": ("Beluga", "Airbus"), "A337": ("BelugaXL", "Airbus"), "B77F": ("777F", "Boeing"), "MD11": ("MD-11", "McDonnell Douglas"),
+}

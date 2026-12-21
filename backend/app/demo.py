@@ -12,7 +12,7 @@ from array import array
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import brightsky, db, dwd, homeassistant
+from . import brightsky, db, dwd, flights, homeassistant
 
 STATION = "00691"
 
@@ -138,6 +138,43 @@ def seed_sensors_recent() -> None:
     db.add_reading("innen", "h", now, 64)
 
 
+DEMO_PLANES = [  # (hex, Rufzeichen, Typ, Kategorie, Ost-km, Nord-km, Kurs, kt, Fuß, ft/min, Strecke)
+    ("3c6589", "DLH359", "CRJ9", "A3", -3.4, -1.8, 245, 230, 4600, 1200, ("BRE", "Bremen", "FRA", "Frankfurt")),
+    ("3d2b8a", "DEKMB", "C172", "A1", -5.2, 6.8, 300, 100, 2000, 0, None),
+    ("4ca7b4", "SAS563", "A20N", "A3", 7.5, 11.8, 232, 450, 37000, 0, ("CPH", "Kopenhagen", "CDG", "Paris")),
+    ("4d2228", "RYR2738", "B38M", "A3", -13.8, -9.4, 222, 350, 14000, 1800, ("BRE", "Bremen", "ACE", "Lanzarote")),
+    ("484f6d", "KLC1785", "E75L", "A3", 19.2, -0.6, 268, 160, 3000, -900, ("AMS", "Amsterdam", "BRE", "Bremen")),
+    ("3c4b2c", "TUI2161", "B38M", "A3", 11.5, -17.6, 252, 430, 31000, 0, ("HAJ", "Hannover", "FUE", "Fuerteventura")),
+    ("3c5ee2", "EWG9045", "A319", "A3", 16.5, -14.5, 226, 410, 33000, -1500, ("HAM", "Hamburg", "CGN", "Köln")),
+]
+
+
+async def fake_aircraft(lat, lon, radius_km):
+    t = time.time()
+    out = []
+    for hx, cs, typ, cat, e, n, trk, kt, ft, vs, _ in DEMO_PLANES:
+        km = kt * 1.852 / 3600 * ((t % 600) - 300)
+        r = math.radians(trk)
+        e2, n2 = e + math.sin(r) * km * 0.3, n + math.cos(r) * km * 0.3
+        out.append({"hex": hx, "flight": cs.ljust(8), "t": typ, "category": cat, "r": "D-EKMB" if cs == "DEKMB" else None,
+                    "lat": lat + n2 / 111.32, "lon": lon + e2 / (111.32 * math.cos(math.radians(lat))),
+                    "alt_baro": ft, "gs": kt, "track": trk, "baro_rate": vs, "seen_pos": 1})
+    out.append({"hex": "3c0001", "flight": "DLH1AB", "t": "A320", "alt_baro": "ground", "gs": 0,
+                "lat": lat + 0.01, "lon": lon + 0.15, "track": 0})  # am Boden: wird ausgeblendet
+    return out
+
+
+async def fake_routes(planes):
+    now = time.time()
+    for hx, cs, *_rest, route in DEMO_PLANES:
+        if route:
+            a, ac, b, bc = route
+            flights._routes[cs] = (now, {"plausible": True, "_airports": [
+                {"iata": a, "location": ac}, {"iata": b, "location": bc}]})
+        else:
+            flights._routes[cs] = (now, None)
+
+
 def enable() -> None:
     db.init()
     db.set_meta("demo_data", "1")
@@ -150,3 +187,5 @@ def enable() -> None:
     homeassistant.poll = fake_poll
     homeassistant.backfill = fake_backfill
     dwd.update = fake_dwd
+    flights.fetch_aircraft = fake_aircraft
+    flights.fetch_routes = fake_routes

@@ -4,7 +4,8 @@ Wetteranzeige für ein altes iPad (iPad Air 2013, iOS 12.5) im Hochformat, mit k
 
 **Seiten (Wischen oder Seitenpunkte):**
 
-1. **Start**: Außen- und Innentemperatur und Luftfeuchte aus Home Assistant mit Trendpfeilen, 24-Stunden-Vorhersage, Wetterfakt zum heutigen Tag, Sonnenauf- und -untergang, Hinweise und Warnungen (antippen zeigt Details)
+0. **Flüge** (links von Start): Flugzeuge in der Luft im Umkreis von 25 km (einstellbar) auf einer OpenStreetMap-Karte, farbig markiert, darunter eine Tabelle nach Entfernung mit Flug, Airline, Flugzeugtyp, Strecke, Höhe in Metern (mit Steig-/Sinkpfeil) und Entfernung. Antippen eines Flugzeugs oder einer Zeile hebt beide hervor.
+1. **Start** (hier startet das Dashboard): Außen- und Innentemperatur und Luftfeuchte aus Home Assistant mit Trendpfeilen, 24-Stunden-Vorhersage, Wetterfakt zum heutigen Tag, Sonnenauf- und -untergang, Hinweise und Warnungen (antippen zeigt Details)
 2. **Regenradar**: −30 Minuten bis +2 Stunden (DWD RADOLAN über Bright Sky), dazu Heute, Morgen und Übermorgen
 3. **30 Tage**: Temperatur, Niederschlag und Sonnenstunden der DWD-Station (Tage antippen zeigt Werte)
 4. **Temperatur im Vergleich**: dieselben 30 Kalendertage der letzten 5 Jahre und vor 10, 25, 50 und 100 Jahren, dazu der Durchschnitt seit Messbeginn
@@ -19,7 +20,8 @@ Dazu kommen ein automatischer Nachtmodus, die Rückkehr zur Startseite nach 2 Mi
 | Sensoren innen/außen | Home Assistant REST-API (Zigbee-Sensoren) |
 | Vorhersage, amtliche Warnungen, Radar | [Bright Sky](https://brightsky.dev) (freie API für DWD-Open-Data: MOSMIX, Warnungen, RADOLAN RV) |
 | Historische Tageswerte (Fakten, 30 Tage, Vergleiche) | [DWD Climate Data Center](https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/), Station 00691 Bremen |
-| Hintergrundkarte Radar | OpenStreetMap (© OpenStreetMap-Mitwirkende), einmalig geladen, abgedunkelt und lokal gespeichert |
+| Flugzeuge und Strecken | [adsb.lol](https://adsb.lol) (frei, ohne Schlüssel): Positionen über `/v2/point`, Start und Ziel über `/api/0/routeset`. Airline-Namen und Flugzeugtypen kommen aus einer eingebauten Tabelle (`backend/app/aviation_data.py`). |
+| Hintergrundkarte Radar und Flüge | OpenStreetMap (© OpenStreetMap-Mitwirkende), einmalig geladen, abgedunkelt und lokal gespeichert |
 
 Die DWD-Tageswerte werden beim ersten Start einmal komplett geladen (seit 1890, etwa 1 Minute) und danach jede Nacht um 3:30 Uhr aktualisiert. Der DWD veröffentlicht die Tageswerte mit 1 bis 2 Tagen Verzug. Fehlende Tage füllt das Dashboard mit stündlichen Bright-Sky-Messwerten, die Temperatur von heute kommt vom Außensensor.
 
@@ -74,6 +76,8 @@ backend/app/
   dwd.py               Import der DWD-Tageswerte
   facts.py             Wetterfakten (feste Satzvorlagen, bewertet und rotierend)
   analysis.py          30 Tage und Jahresvergleiche
+  flights.py           Flugbewegungen (adsb.lol), Flugkarte
+  aviation_data.py     Airlines und Flugzeugtypen
   warnings_engine.py   Hinweise (Lüften, trocken, Frost) und DWD-Warnungen
   astro.py             Sonnenauf- und -untergang
   demo.py              Demo-Modus
@@ -107,6 +111,7 @@ DEMO=1 DATA_DIR=/tmp/wd STATIC_DIR=../frontend/dist uvicorn app.main:app --port 
 | `GET /api/state` | Sensoren, Vorhersage, Warnungen, Wetterfakt, Sonnenzeiten, Nachtmodus, Status |
 | `GET /api/analysis` | 30 Tage und Vergleiche |
 | `GET /api/radar` | Radarbilder und Kartenecken |
+| `GET /api/flights` | Flugzeuge im Umkreis mit Kartenposition |
 | `GET/PUT /api/settings` | Einstellungen (mit `SETTINGS_PASSWORD` geschützt) |
 | `GET /api/health` | Lebenszeichen |
 
@@ -114,4 +119,6 @@ DEMO=1 DATA_DIR=/tmp/wd STATIC_DIR=../frontend/dist uvicorn app.main:app --port 
 
 - Ein Sensor gilt als veraltet, wenn Home Assistant länger als 30 Minuten (einstellbar) keinen Wert gemeldet hat. Ab Home Assistant 2024.3 zählt dabei jede Meldung, auch wenn sich der Wert nicht ändert.
 - Das Ladekabel-Symbol aus dem Entwurf fehlt, weil Safari auf iOS 12 den Ladezustand nicht an Webseiten weitergibt.
+- Flugdaten stammen von freiwilligen ADS-B-Empfängern. Flugzeuge ohne ADS-B-Sender (manche Kleinflugzeuge, Militär) fehlen. Strecken sind nicht für jedes Rufzeichen bekannt, dann steht dort „Strecke unbekannt“.
+- Die Flugseite fragt nur alle 10 Sekunden neue Daten ab, solange sie angezeigt wird. Dazwischen bewegen sich die Flugzeuge anhand von Kurs und Geschwindigkeit weiter.
 - Pollen und UV-Index sind vorbereitet, aber noch nicht eingebaut.

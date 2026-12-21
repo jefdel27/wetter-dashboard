@@ -73,6 +73,7 @@ function render() {
     h += `<h2>Status</h2><div class="group"><div class="row status"><div>` +
       (STATUS.demo ? '<div class="bad">Demo-Modus ist AN (DEMO=1): angezeigt werden erfundene Daten.</div>' : "") +
       statusLine("Home Assistant", STATUS.homeassistant) + statusLine("Bright Sky", STATUS.brightsky) +
+      statusLine("Flugdaten (adsb.lol)", STATUS.flights) +
       `<div>DWD-Tageswerte: ${d.running ? '<span class="muted">werden geladen …</span>' : d.ok === false ? `<span class="bad">${esc(d.error)}</span>` : d.updated ? `<span class="ok">aktualisiert ${new Date(+d.updated * 1000).toLocaleString("de-DE")}</span>` : '<span class="muted">noch nicht geladen</span>'}</div>` +
       `</div></div></div>`;
   }
@@ -129,6 +130,10 @@ function render() {
     row("Wetterfakt wechseln alle", num("display.fact_rotate_minutes", d.fact_rotate_minutes, 5, 1, 1440) + " Min") +
     `</div>`;
 
+  h += `<h2>Flüge</h2><div class="group">` +
+    row("Umkreis", num("flights.radius_km", s.flights.radius_km, 5, 5, 200) + " km", "Standard 25 km; größerer Umkreis zeigt mehr Flugzeuge und eine weiter herausgezoomte Karte") +
+    `</div>`;
+
   h += `<h2>Wetterfakten</h2><div class="group">` +
     Object.keys(META.fact_types).map((k) => row(esc(META.fact_types[k]), check(`facts.${k}`, s.facts[k]))).join("") +
     `</div>`;
@@ -138,7 +143,7 @@ function render() {
       const on = s.pages.indexOf(p) >= 0;
       return `<div class="row"><label>${esc(META.pages[p])}</label>` +
         (p === "start" ? '<span class="muted">immer</span>' :
-          `<div class="order"><button class="small" data-up="${p}" ${i <= 1 ? "disabled" : ""}>▲</button><button class="small" data-down="${p}" ${i === arr.length - 1 ? "disabled" : ""}>▼</button></div><input type="checkbox" data-page="${p}" ${on ? "checked" : ""}>`) +
+          `<div class="order"><button class="small" data-up="${p}" ${i === 0 ? "disabled" : ""}>▲</button><button class="small" data-down="${p}" ${i === arr.length - 1 ? "disabled" : ""}>▼</button></div><input type="checkbox" data-page="${p}" ${on ? "checked" : ""}>`) +
         `</div>`;
     }).join("") + `</div>`;
 
@@ -208,7 +213,7 @@ app.addEventListener("click", async (e) => {
     const p = t.getAttribute("data-up") || t.getAttribute("data-down");
     const arr = orderedPages();
     const i = arr.indexOf(p), j = t.getAttribute("data-up") ? i - 1 : i + 1;
-    if (j >= 1 && j < arr.length) { arr[i] = arr[j]; arr[j] = p; }
+    if (j >= 0 && j < arr.length) { arr[i] = arr[j]; arr[j] = p; }
     render();
   } else if (t.id === "ha-test") {
     S = collect();

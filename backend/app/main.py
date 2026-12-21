@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
-from . import analysis, astro, brightsky, config, db, dwd, facts, forecast, homeassistant, radar, sensors
+from . import analysis, astro, brightsky, config, db, dwd, facts, flights, forecast, homeassistant, radar, sensors
 from . import warnings_engine
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -209,6 +209,7 @@ async def api_state():
             "brightsky": brightsky.status,
             "dwd": dict(dwd_status, updated=db.get_meta(f"dwd_updated_{s['dwd_station_id']}")),
             "forecast_ok": bool(fc_rows),
+            "flights": flights.status,
         },
         "version": VERSION,
         "demo": DEMO,
@@ -275,6 +276,27 @@ async def api_frame(key: str):
     if data is None:
         raise HTTPException(404)
     return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/api/flights")
+async def api_flights():
+    s = config.load()
+    try:
+        return await flights.state(s)
+    except Exception as e:
+        log.warning("Flugdaten nicht verfügbar: %s", e)
+        raise HTTPException(503, "Flugdaten nicht verfügbar")
+
+
+@app.get("/api/flights/basemap.png")
+async def api_flights_basemap():
+    s = config.load()
+    try:
+        data = await flights.basemap(s["location"]["lat"], s["location"]["lon"], float(s["flights"]["radius_km"]))
+    except Exception as e:
+        log.warning("Flugkarte nicht verfügbar: %s", e)
+        raise HTTPException(503, "Karte nicht verfügbar")
+    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/api/settings")

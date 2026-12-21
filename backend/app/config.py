@@ -30,6 +30,7 @@ FACT_TYPES = {
 
 # Seiten in der Reihenfolge der Wischnavigation (Schlüssel -> Anzeigename).
 PAGES = {
+    "flights": "Flüge",
     "start": "Start",
     "radar": "Regenradar",
     "days30": "30 Tage",
@@ -70,6 +71,7 @@ DEFAULTS: dict[str, Any] = {
     "night": {"mode": "sun", "from": "22:00", "to": "06:30", "dim": 0.75},
     "display": {"auto_return_minutes": 2, "fact_rotate_minutes": 30},
     "facts": {k: True for k in FACT_TYPES},
+    "flights": {"radius_km": 25},
     "pages": list(PAGES.keys()),
 }
 
@@ -97,6 +99,9 @@ def load() -> dict[str, Any]:
                     stored = json.loads(SETTINGS_FILE.read_text("utf-8"))
                 except (OSError, ValueError):
                     stored = {}
+            if stored and "flights" not in stored and "flights" not in stored.get("pages", []):
+                # Ältere Einstellungen: neue Flugseite links von Start ergänzen.
+                stored["pages"] = ["flights"] + list(stored.get("pages", []))
             _cache = _merge(DEFAULTS, stored)
         return copy.deepcopy(_cache)
 
@@ -215,6 +220,9 @@ def validate(s: dict[str, Any]) -> dict[str, Any]:
     d["auto_return_minutes"] = _num(d.get("auto_return_minutes", 2), 0, 120, "Rückkehr zur Startseite")
     d["fact_rotate_minutes"] = _num(d.get("fact_rotate_minutes", 30), 1, 1440, "Wetterfakt wechseln")
     s["display"] = d
+
+    fl = s.get("flights", {})
+    s["flights"] = {"radius_km": int(_num(fl.get("radius_km", 25), 5, 200, "Umkreis Flüge"))}
 
     f = s.get("facts", {})
     s["facts"] = {k: bool(f.get(k, True)) for k in FACT_TYPES}

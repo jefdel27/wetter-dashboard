@@ -242,3 +242,34 @@ def test_demo_data_removed_after_demo(monkeypatch):
     asyncio.run(run())
     assert db.get_meta("demo_data") is None
     assert db.readings("aussen", "t", 0) == []
+
+
+def test_flights_build():
+    import asyncio
+    from app import demo, flights
+    lat, lon = 53.0506, 8.6317
+    acs = asyncio.run(demo.fake_aircraft(lat, lon, 25))
+    asyncio.run(demo.fake_routes([]))
+    routes = {k: v[1] for k, v in flights._routes.items()}
+    planes = flights.build(acs, routes, lat, lon, 25)
+    assert planes and all(p["dist_km"] <= 25 for p in planes)
+    assert "DLH1AB" not in [p["callsign"] for p in planes]  # am Boden
+    assert [p["dist_km"] for p in planes] == sorted(p["dist_km"] for p in planes)
+    lh = next(p for p in planes if p["callsign"] == "DLH359")
+    assert lh["flight"] == "LH 359" and lh["airline"] == "Lufthansa" and lh["type"] == "CRJ900"
+    assert lh["codes"] == "BRE → FRA" and lh["cities"] == "Bremen – Frankfurt" and lh["vs"] == 1
+    assert lh["alt_m"] == 1400
+    pv = next(p for p in planes if p["callsign"] == "DEKMB")
+    assert pv["flight"] == "D-EKMB" and pv["airline"] == "Privat" and pv["codes"] == "–"
+    # Projektion: Ort liegt in der Kartenmitte, 25 km = 190 px
+    x, y = flights.project(lat, lon, flights.zoom_for(lat, 25), lat, lon + 25 / (111.32 * math.cos(math.radians(lat))))
+    assert abs(x - (344 + 190)) < 3 and abs(y - 210) < 1
+
+
+def test_settings_migration_adds_flights(tmp_data):
+    import json as _json
+    from app import config
+    (tmp_data / "settings.json").write_text(_json.dumps({"pages": ["start", "radar"]}))
+    config._cache = None
+    s = config.load()
+    assert s["pages"][:2] == ["flights", "start"] and s["flights"]["radius_km"] == 25
