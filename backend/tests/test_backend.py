@@ -281,24 +281,25 @@ def test_routes_fallback_adsbdb(monkeypatch):
     flights._routes.clear()
 
     async def routeset(c, todo):  # adsb.lol kennt nur DLH359, EXS69E unplausibel
-        return {"DLH359": {"plausible": 1, "_airports": [{"iata": "BRE", "location": "Bremen"}, {"iata": "FRA", "location": "Frankfurt"}]},
+        return {"DLH359": {"plausible": 1, "_airports": [{"iata": "BRE", "location": "Bremen", "lat": 53.047, "lon": 8.787},
+                                                         {"iata": "FRA", "location": "Frankfurt", "lat": 50.033, "lon": 8.571}]},
                 "EXS69E": {"plausible": 0, "_airports": [{"iata": "X"}, {"iata": "Y"}]}}
 
     calls = []
 
     async def adsbdb(c, cs):
         calls.append(cs)
-        js = {"response": {"flightroute": {"origin": {"iata_code": "MAN", "municipality": "Manchester"},
-                                           "destination": {"iata_code": "TFS", "municipality": "Teneriffa"}}}}
+        js = {"response": {"flightroute": {"origin": {"iata_code": "HAM", "municipality": "Hamburg", "latitude": 53.63, "longitude": 9.988},
+                                           "destination": {"iata_code": "TFS", "municipality": "Teneriffa", "latitude": 28.04, "longitude": -16.57}}}}
         return flights._from_adsbdb(js) if cs == "EXS69E" else None
 
     monkeypatch.setattr(flights, "_routeset", routeset)
     monkeypatch.setattr(flights, "_adsbdb", adsbdb)
-    planes = [{"callsign": c, "lat": 53, "lon": 8.6} for c in ("DLH359", "EXS69E", "CFG9KP")]
+    planes = [{"callsign": c, "lat": 53, "lon": 8.6, "track": 200} for c in ("DLH359", "EXS69E", "CFG9KP")]
     asyncio.run(flights.fetch_routes(planes))
     assert sorted(calls) == ["CFG9KP", "EXS69E"]
     assert flights.route_label(flights._routes["DLH359"][1]) == ("BRE → FRA", "Bremen – Frankfurt")
-    assert flights.route_label(flights._routes["EXS69E"][1]) == ("MAN → TFS", "Manchester – Teneriffa")
+    assert flights.route_label(flights._routes["EXS69E"][1]) == ("HAM → TFS", "Hamburg – Teneriffa")
     assert flights._routes["CFG9KP"][1] is None
 
 
@@ -327,3 +328,14 @@ def test_yesterday_facts():
     recent[yd.isoformat()] = {"txk": 14.2, "tmk": 9.0, "rsk": 0.5, "sdk": 0.5}
     texts = [c["before"] + c["value"] + c["after"] for c in facts.yesterday_candidates(yd, recent)]
     assert not any("wärmste" in t for t in texts)
+
+
+
+def test_route_fits_rejects_wrong_routes():
+    from app import flights
+    ltn_dub = {"_airports": [{"iata": "LTN", "lat": 51.875, "lon": -0.368}, {"iata": "DUB", "lat": 53.421, "lon": -6.27}]}
+    assert not flights.route_fits(ltn_dub, 53.15, 8.2, 250)            # bei Oldenburg: weit weg von der Strecke
+    cph_cdg = {"_airports": [{"iata": "CPH", "lat": 55.618, "lon": 12.656}, {"iata": "CDG", "lat": 49.01, "lon": 2.548}]}
+    assert flights.route_fits(cph_cdg, 53.15, 8.75, 232)               # liegt auf der Strecke, fliegt Richtung Paris
+    assert not flights.route_fits(cph_cdg, 53.15, 8.75, 52)            # falsche Richtung (alte Strecke, Rückflug)
+    assert not flights.route_fits({"_airports": [{"iata": "A"}, {"iata": "B"}]}, 53, 8, 0)  # ohne Koordinaten

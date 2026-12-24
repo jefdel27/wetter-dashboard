@@ -165,7 +165,10 @@ def build(acs: list[dict], routes: dict[str, dict | None], lat0: float, lon0: fl
         if not airline and ac.get("ownOp"):
             airline = str(ac["ownOp"]).title()
         model, maker = type_label(ac.get("t"), ac.get("desc"))
-        codes, cities = route_label(routes.get(cs))
+        rt = routes.get(cs)
+        if not route_fits(rt, ac["lat"], ac["lon"], ac.get("track")):
+            rt = None
+        codes, cities = route_label(rt)
         rate = ac.get("baro_rate", ac.get("geom_rate")) or 0
         x, y = project(lat0, lon0, zf, ac["lat"], ac["lon"])
         out.append({
@@ -196,6 +199,53 @@ ROUTE_TTL = 6 * 3600       # bekannte Strecke
 MISS_TTL = 30 * 60         # unbekannt: nach 30 Minuten erneut fragen
 
 
+def bearing(lat1, lon1, lat2, lon2) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(y, x)) + 360) % 360
+
+
+def _ap_pos(a: dict):
+    try:
+        return float(a["lat"]), float(a.get("lon", a.get("lng")))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def route_fits(route: dict | None, lat: float, lon: float, track: float | None) -> bool:
+    """Passt die Strecke zu Position und Flugrichtung? Rufzeichen werden neu vergeben,
+    deshalb liefern die Datenbanken manchmal alte Strecken (z. B. London–Dublin über Oldenburg)."""
+    if not route:
+        return False
+    pts = [_ap_pos(a) for a in route.get("_airports") or []]
+    if len(pts) < 2 or any(p is None for p in pts):
+        log.warning("Strecke ohne Flughafen-Koordinaten, nicht prüfbar: %s", route.get("_airports"))
+        return False  # ohne Koordinaten nicht prüfbar
+    R = 6371.0
+    for (la1, lo1), (la2, lo2) in zip(pts, pts[1:]):
+        leg = distance_km(la1, lo1, la2, lo2)
+        d13 = distance_km(la1, lo1, lat, lon)
+        d_dest = distance_km(lat, lon, la2, lo2)
+        if leg < 1:
+            continue
+        b12, b13 = math.radians(bearing(la1, lo1, la2, lo2)), math.radians(bearing(la1, lo1, lat, lon))
+        xt = abs(math.asin(max(-1, min(1, math.sin(d13 / R) * math.sin(b13 - b12)))) * R)  # Abstand zur Strecke
+        at = math.acos(max(-1, min(1, math.cos(d13 / R) / max(1e-9, math.cos(xt / R))))) * R
+        if math.cos(b13 - b12) < 0:
+            at = -at  # hinter dem Startflughafen
+        if xt > max(100, 0.2 * leg) or at < -60 or at > leg + 60:
+            continue
+        # Richtung: muss grob zum Ziel zeigen (in Flughafennähe kurven Flugzeuge, dort nicht prüfen)
+        if track is not None and d13 > 50 and d_dest > 50:
+            diff = abs((bearing(lat, lon, la2, lo2) - track + 180) % 360 - 180)
+            if diff > 90:
+                continue
+        return True
+    return False
+
+
 def _plausible(route: dict | None) -> bool:
     if not route or len(route.get("_airports") or []) < 2:
         return False
@@ -212,7 +262,8 @@ def _from_adsbdb(js: dict) -> dict | None:
 
     def ap(a):
         return {"iata": a.get("iata_code"), "icao": a.get("icao_code"),
-                "location": a.get("municipality") or a.get("name"), "name": a.get("name")}
+                "location": a.get("municipality") or a.get("name"), "name": a.get("name"),
+                "lat": a.get("latitude"), "lon": a.get("longitude")}
 
     stops = [fr["origin"]] + ([fr["midpoint"]] if fr.get("midpoint") else []) + [fr["destination"]]
     return {"plausible": True, "_airports": [ap(a) for a in stops], "source": "adsbdb"}
@@ -256,15 +307,21 @@ async def fetch_routes(planes: list[dict]) -> None:
     if not todo:
         return
     async with httpx.AsyncClient(headers=HEADERS, timeout=15) as c:
+        by_cs = {p["callsign"]: p for p in todo}
+
+        def ok(cs, rt):
+            p = by_cs[cs]
+            return _plausible(rt) and route_fits(rt, p["lat"], p["lon"], p.get("track"))
+
         found = await _routeset(c, todo)
-        missing = [p["callsign"] for p in todo if not _plausible(found.get(p["callsign"]))]
+        missing = [p["callsign"] for p in todo if not ok(p["callsign"], found.get(p["callsign"]))]
         extra = await asyncio.gather(*[_adsbdb(c, cs) for cs in missing[:10]])
     for cs, rt in zip(missing[:10], extra):
-        if rt:
+        if rt and ok(cs, rt):
             found[cs] = rt
     for p in todo:
         rt = found.get(p["callsign"])
-        _routes[p["callsign"]] = (now, rt if _plausible(rt) else None)
+        _routes[p["callsign"]] = (now, rt if ok(p["callsign"], rt) else None)
     if len(_routes) > 2000:
         for k in sorted(_routes, key=lambda k: _routes[k][0])[:1000]:
             _routes.pop(k, None)
@@ -285,7 +342,8 @@ async def state(settings: dict) -> dict:
             if _cache["data"] and _cache["key"] == key:
                 return dict(_cache["data"], stale=True)
             raise
-        flying = [{"callsign": (a.get("flight") or "").strip().upper(), "lat": a.get("lat"), "lon": a.get("lon")}
+        flying = [{"callsign": (a.get("flight") or "").strip().upper(), "lat": a.get("lat"), "lon": a.get("lon"),
+                   "track": a.get("track")}
                   for a in acs if is_flying(a) and distance_km(lat, lon, a["lat"], a["lon"]) <= radius]
         await fetch_routes(flying)
         routes = {k: v[1] for k, v in _routes.items()}

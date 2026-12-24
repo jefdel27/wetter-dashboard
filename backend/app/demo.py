@@ -164,13 +164,20 @@ async def fake_aircraft(lat, lon, radius_km):
     return out
 
 
+AIRPORTS = {"BRE": {"lat": 53.047, "lon": 8.787}, "FRA": {"lat": 50.033, "lon": 8.571},
+            "CPH": {"lat": 55.618, "lon": 12.656}, "CDG": {"lat": 49.010, "lon": 2.548},
+            "ACE": {"lat": 28.946, "lon": -13.605}, "AMS": {"lat": 52.310, "lon": 4.768},
+            "HAJ": {"lat": 52.461, "lon": 9.685}, "FUE": {"lat": 28.453, "lon": -13.864},
+            "HAM": {"lat": 53.630, "lon": 9.988}, "CGN": {"lat": 50.866, "lon": 7.143}}
+
+
 async def fake_routes(planes):
     now = time.time()
     for hx, cs, *_rest, route in DEMO_PLANES:
         if route:
             a, ac, b, bc = route
             flights._routes[cs] = (now, {"plausible": True, "_airports": [
-                {"iata": a, "location": ac}, {"iata": b, "location": bc}]})
+                dict(AIRPORTS[a], iata=a, location=ac), dict(AIRPORTS[b], iata=b, location=bc)]})
         else:
             flights._routes[cs] = (now, None)
 
